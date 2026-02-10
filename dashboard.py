@@ -34,16 +34,94 @@ st.markdown("""
 """, unsafe_allow_html=True)
 
 # ============================================================
-# CHARGEMENT DES DONNÉES
+# GÉNÉRATION DES DONNÉES (intégrée — pas besoin de CSV)
 # ============================================================
 @st.cache_data
 def load_data():
-    try:
-        df = pd.read_csv("marrakech_immobilier.csv")
-        return df
-    except FileNotFoundError:
-        st.error("❌ Fichier 'marrakech_immobilier.csv' introuvable. Lance d'abord : python generate_dataset.py")
-        st.stop()
+    import random
+    from datetime import datetime, timedelta
+
+    np.random.seed(42)
+    random.seed(42)
+
+    QUARTIERS_CONFIG = {
+        "Guéliz":              {"prix_base": 18000, "variation": 3000, "demande": "très haute"},
+        "Hivernage":           {"prix_base": 22000, "variation": 4000, "demande": "très haute"},
+        "Palmeraie":           {"prix_base": 16000, "variation": 5000, "demande": "haute"},
+        "Agdal":               {"prix_base": 14000, "variation": 2500, "demande": "haute"},
+        "Médina":              {"prix_base": 11000, "variation": 3000, "demande": "moyenne"},
+        "Semlalia":            {"prix_base": 10000, "variation": 2000, "demande": "moyenne"},
+        "Massira":             {"prix_base":  8500, "variation": 1500, "demande": "moyenne"},
+        "Targa":               {"prix_base":  9000, "variation": 1500, "demande": "moyenne"},
+        "Daoudiate":           {"prix_base":  8000, "variation": 1500, "demande": "basse"},
+        "Route de Casablanca": {"prix_base": 12000, "variation": 2000, "demande": "haute"},
+    }
+
+    TYPES_CONFIG = {
+        "Appartement": {"surface_min": 45,  "surface_max": 180, "multiplicateur": 1.00, "poids": 50},
+        "Villa":        {"surface_min": 150, "surface_max": 600, "multiplicateur": 1.30, "poids": 20},
+        "Riad":         {"surface_min": 100, "surface_max": 400, "multiplicateur": 1.50, "poids": 10},
+        "Studio":       {"surface_min": 25,  "surface_max":  60, "multiplicateur": 0.85, "poids": 20},
+    }
+
+    types_list  = list(TYPES_CONFIG.keys())
+    types_poids = [TYPES_CONFIG[t]["poids"] for t in types_list]
+    date_base   = datetime(2024, 1, 1)
+    rows = []
+
+    for i in range(400):
+        quartier  = random.choice(list(QUARTIERS_CONFIG.keys()))
+        type_bien = random.choices(types_list, weights=types_poids)[0]
+        cfg_t     = TYPES_CONFIG[type_bien]
+        cfg_q     = QUARTIERS_CONFIG[quartier]
+
+        surface  = random.randint(cfg_t["surface_min"], cfg_t["surface_max"])
+        chambres = min(max(1, round(surface / 40)), 7)
+        annee    = random.randint(1990, 2024)
+
+        p_parking  = 0.75 if quartier in ["Guéliz","Hivernage","Agdal"] else 0.45
+        p_terrasse = 0.60 if type_bien in ["Villa","Riad"] else 0.35
+        p_piscine  = 0.80 if type_bien in ["Villa","Riad"] else 0.10
+
+        parking  = random.random() < p_parking
+        terrasse = random.random() < p_terrasse
+        piscine  = random.random() < p_piscine
+
+        prix_m2 = cfg_q["prix_base"] + np.random.normal(0, cfg_q["variation"] * 0.3)
+        prix_m2 *= cfg_t["multiplicateur"]
+        if parking:  prix_m2 += random.randint(800,  1800)
+        if terrasse: prix_m2 += random.randint(500,  1200)
+        if piscine:  prix_m2 += random.randint(2000, 4000)
+
+        age = 2024 - annee
+        if age > 20:   prix_m2 *= 0.90
+        elif age > 10: prix_m2 *= 0.95
+
+        prix_total    = round(int(prix_m2 * surface) / 1000) * 1000
+        loyer_mensuel = round((prix_total * random.uniform(0.038, 0.052)) / 12 / 100) * 100
+        roi_locatif   = round((loyer_mensuel * 12) / prix_total * 100, 2)
+        date_pub      = date_base + timedelta(days=random.randint(0, 365))
+
+        rows.append({
+            "quartier":           quartier,
+            "type":               type_bien,
+            "surface_m2":         surface,
+            "nb_chambres":        chambres,
+            "nb_salles_bain":     max(1, chambres - 1),
+            "parking":            int(parking),
+            "terrasse":           int(terrasse),
+            "piscine":            int(piscine),
+            "annee_construction": annee,
+            "age_bien":           age,
+            "prix_total_dh":      prix_total,
+            "prix_m2_dh":         int(prix_m2),
+            "loyer_estime_dh":    loyer_mensuel,
+            "roi_locatif_pct":    roi_locatif,
+            "demande_quartier":   cfg_q["demande"],
+            "date_publication":   date_pub.strftime("%Y-%m-%d"),
+        })
+
+    return pd.DataFrame(rows)
 
 df = load_data()
 
